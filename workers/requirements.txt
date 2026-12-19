@@ -1,0 +1,9 @@
+# Fully pinned dependencies of the workers (install: pip install -r workers/requirements.txt).
+hypothesis==6.177.1
+sortedcontainers==2.4.0
+PyYAML==6.0.3
+pandas==3.0.2
+numpy==2.4.4
+python-dateutil==2.9.0.post0
+six==1.17.0
+tzdata==2026.1

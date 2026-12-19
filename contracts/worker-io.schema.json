@@ -1,3 +1,79 @@
 {
-  "$comment": "TODO: define the worker input/output schema"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "worker-io.schema.json",
+  "title": "Worker job and result",
+  "description": "python -m workers.<name> --job job.json --out result.json. The job file is a `job`, the out file a `result`. The worker always exits 0 once it has written a result (problems go in status ERROR). Running the same job_id again returns the saved result from <work_dir>/results/<job_id>.json instead of redoing the work; ERROR results are not saved, so they are retried.",
+  "$defs": {
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "property", "round", "budget", "target", "work_dir"],
+      "properties": {
+        "job_id": { "description": "Unique per property and round, e.g. '<property id>@r3'.", "type": "string", "minLength": 1 },
+        "property": { "$ref": "property.schema.json" },
+        "round": { "type": "integer", "minimum": 0 },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_examples", "timeout_s"],
+          "properties": {
+            "max_examples": { "type": "integer", "minimum": 1 },
+            "timeout_s": { "description": "Wall-clock limit; when it runs out the status is INCONCLUSIVE.", "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "target": { "description": "Target yaml, e.g. targets/quant-assistant.yaml. The worker clones the repo once and runs in a clean git worktree of it.", "type": "string" },
+        "work_dir": { "description": "Folder kept between runs: target clone, worktrees, import stubs, Hypothesis example database, saved results.", "type": "string" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "status", "examples_run", "counterexample", "bins_hit", "duration_s", "error"],
+      "properties": {
+        "job_id": { "type": "string" },
+        "status": { "enum": ["HELD", "BROKEN", "INCONCLUSIVE", "ERROR"] },
+        "examples_run": { "description": "Inputs tried, shrinking included.", "type": "integer", "minimum": 0 },
+        "counterexample": {
+          "description": "The minimal failing input when status is BROKEN, otherwise null. This is what triage receives.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["input", "error", "repr"],
+              "properties": {
+                "input": { "description": "Argument name -> value. Tuples become lists; a value JSON cannot hold exactly (NaN, inf, other objects) is its Python repr string.", "type": "object" },
+                "error": { "description": "What check raised: '<ExceptionType>: <message>'.", "type": "string" },
+                "repr": { "description": "Python repr of the whole input dict, exact.", "type": "string" }
+              }
+            }
+          ]
+        },
+        "bins_hit": { "description": "Bin name -> number of inputs where its predicate was true; every bin of the property is listed, 0 means a coverage hole.", "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "duration_s": { "type": "number", "minimum": 0 },
+        "error": { "description": "Why the status is ERROR or INCONCLUSIVE, otherwise null.", "type": ["string", "null"] }
+      }
+    }
+  },
+  "examples": [
+    {
+      "job": {
+        "job_id": "textwrap.wrap#lines-within-width@r1",
+        "property": "<a property, see property.schema.json>",
+        "round": 1,
+        "budget": { "max_examples": 1000, "timeout_s": 300 },
+        "target": "targets/quant-assistant.yaml",
+        "work_dir": ".np-work"
+      },
+      "result": {
+        "job_id": "textwrap.wrap#lines-within-width@r1",
+        "status": "BROKEN",
+        "examples_run": 57,
+        "counterexample": { "input": { "text": "aaaa", "width": 3 }, "error": "AssertionError: ('aaaa', 3)", "repr": "{'text': 'aaaa', 'width': 3}" },
+        "bins_hit": { "empty": 4, "longer-than-width": 31, "single-long-word": 9 },
+        "duration_s": 1.82,
+        "error": null
+      }
+    }
+  ]
 }
